@@ -1,0 +1,10 @@
+[package]
+name = "challenges"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+itertools = "0.14"
+
+[lints]
+workspace = true

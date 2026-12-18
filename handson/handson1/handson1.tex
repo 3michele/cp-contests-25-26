@@ -1,0 +1,155 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{nosep,leftmargin=2em}
+
+\newtheorem{lemma}{Lemma}
+
+\newcommand{\code}[1]{\texttt{#1}}
+
+\author{Michele Mattioli}
+
+\title{Handson 1}
+\date{October 2025}
+
+\begin{document}
+\maketitle
+
+\paragraph{Notation.}
+$T$ is a non-empty binary tree with $n$ nodes and height $h$, stored as an array of nodes; a missing child is 
+\code{None}. For a node $u$, $k(u)$ is its key, a \code{u32}, and $T_u$ the subtree rooted at $u$. A leaf is a 
+node without children.
+
+\section{Problem 1: binary search tree check}
+
+\paragraph{Statement.}
+Decide whether $T$ is a binary search tree (BST) with distinct keys: for every node $u$, all the keys in the 
+left subtree of $u$ are $< k(u)$ and all those in the right subtree are $> k(u)$.
+
+\subsection{Solution 1: aggregate from the bottom}
+
+\paragraph{Idea.}
+A node only needs to know the maximum of its left subtree and the minimum of its right one. So each subtree 
+returns $(\mathrm{ok}, \mathrm{min}, \mathrm{max})$: whether it is a BST, and its extreme keys.
+
+\paragraph{Algorithm.}
+An empty subtree returns $(\mathrm{true}, +\infty, -\infty)$. A node with key $k$ combines the results of its 
+children:
+\begin{align*}
+\mathrm{ok} &= \mathrm{ok}_L \land \mathrm{ok}_R \land (\mathrm{max}_L < k < \mathrm{min}_R),\\
+\mathrm{min} &= \min(\mathrm{min}_L, \mathrm{min}_R, k),\qquad
+\mathrm{max} = \max(\mathrm{max}_L, \mathrm{max}_R, k).
+\end{align*}
+
+\begin{lemma}
+The call on $u$ returns the minimum and maximum key of $T_u$, and $\mathrm{ok}$ is true iff $T_u$ is a BST.
+\end{lemma}
+\begin{proof}
+By induction on the size of the subtree. For the empty one, $\pm\infty$ are the neutral elements of $\min$ 
+    and $\max$, and the property holds trivially. Otherwise, minimum and maximum are correct by the inductive 
+    hypothesis. $T_u$ is a BST iff both its subtrees are, all the keys on the left are $<k$, and all those on 
+    the right are $>k$; the last two conditions are equivalent to $\mathrm{max}_L < k$ and $k < \mathrm{min}_R$.
+\end{proof}
+
+\subsection{Solution 2: propagate an interval from the top}
+
+\paragraph{Idea.}
+Each ancestor of $u$ bounds $k(u)$ from one side. All these constraints together form an open interval $(a, b)$, 
+which is passed down during the visit.
+
+\paragraph{Algorithm.}
+Start from the root with $(-\infty, +\infty)$. At a node with key $k$ and interval $(a,b)$, return false if $k 
+\notin (a,b)$; otherwise visit the left child with $(a,k)$ and the right child with $(k,b)$.
+
+\begin{lemma}
+The visit succeeds iff $T$ is a BST.
+\end{lemma}
+\begin{proof}
+By construction, $a$ is the largest key among the ancestors that have $u$ in their right subtree, and $b$ the 
+    smallest among those that have $u$ in their left subtree, provided that the checks made so far succeeded. 
+    Hence $k(u) \in (a,b)$ iff $u$ satisfies the BST condition with respect to each of its ancestors. The 
+    condition over all pairs (ancestor, descendant) is the definition of BST.
+\end{proof}
+
+This solution can stop at the first violation, while the first one, as written, always visits the whole tree.
+
+\subsection{Complexity}
+Both solutions do $O(1)$ work per node. Solution 1 takes $\Theta(n)$ time; Solution 2 takes $O(n)$, and $\Theta(n)$ 
+if $T$ is a BST. The recursion uses $\Theta(h)$ stack space, which is $\Theta(\log n)$ for a balanced tree and 
+$\Theta(n)$ for a chain. An iterative visit does not improve this bound, because its explicit stack has the same 
+$\Theta(h)$ size in the worst case. Constant extra space requires a different visit, such as the one of 
+Morris~\cite{morris}, or parent pointers.
+
+\subsection{Implementation notes}
+The infinities are represented by \code{Option}: \code{None} means \emph{no constraint}. Using \code{u32::MIN} and 
+\code{u32::MAX} in their place would be wrong, because they are also valid keys: a left leaf with key $0$ would have 
+to satisfy $0 < 0$.
+
+\section{Problem 2: maximum leaf-to-leaf path}
+
+\paragraph{Statement.}
+Compute the maximum sum of the keys on a simple path connecting two distinct leaves of $T$. If $T$ has fewer than 
+two leaves there is no such path, and the answer is undefined (\code{None}).
+
+\paragraph{Idea.}
+A path between two leaves has a unique highest node $u$. Since its endpoints are leaves other than $u$, the path 
+goes down into \emph{both} children of $u$, and is made of $u$ and of two downward paths ending in a leaf. For each 
+$u$ the best choice is the heaviest downward path on each side.
+
+\paragraph{Algorithm.}
+Each subtree $T_u$ returns a pair $(\mathrm{best}, \mathrm{line})$, where
+\begin{itemize}
+  \item $\mathrm{best}$ is the maximum sum of a leaf-to-leaf path inside $T_u$, or $-\infty$ if there is none;
+  \item $\mathrm{line}$ is the maximum sum of a path from $u$ down to a leaf.
+\end{itemize}
+Let $k = k(u)$. The cases are:
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+$u$ & $\mathrm{best}$ & $\mathrm{line}$ \\
+\midrule
+leaf & $-\infty$ & $k$ \\
+one child $c$ & $\mathrm{best}_c$ & $k + \mathrm{line}_c$ \\
+two children & $\max(\mathrm{line}_L + k + \mathrm{line}_R,\ \mathrm{best}_L,\ \mathrm{best}_R)$ & $k + 
+    \max(\mathrm{line}_L, \mathrm{line}_R)$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+The answer is the value of $\mathrm{best}$ at the root.
+
+\begin{lemma}
+The returned values satisfy the definitions of $\mathrm{best}$ and $\mathrm{line}$.
+\end{lemma}
+\begin{proof}
+By induction on the size of $T_u$. If $u$ is a leaf, the only downward path is $u$ itself and there are no 
+two distinct leaves. Otherwise, a downward path from $u$ continues in exactly one child, which gives$\mathrm{line}$. 
+    A leaf-to-leaf path in $T_u$ either does not contain $u$, and then lies entirely in the subtree of one child, or 
+    has $u$ as its highest node. The second case is possible only with two children, and its maximum is 
+    $\mathrm{line}_L + k + \mathrm{line}_R$, since the two sides are chosen independently.
+\end{proof}
+
+\paragraph{Complexity.}
+$\Theta(n)$ time, since each node is visited once with $O(1)$ work, and $\Theta(h)$ space for the recursion stack.
+
+\paragraph{Implementation notes.}
+Sums are kept in \code{u64}: three keys are enough to overflow a \code{u32}. The value $-\infty$ is \code{None}: a 
+subtree returns \code{None} as its best leaf-to-leaf path until it contains a node with two children, and \code{None} 
+candidates are skipped when taking the maximum. Representing it with $0$ would not distinguish a tree without 
+leaf-to-leaf paths from one whose best path has sum $0$.
+
+\begin{thebibliography}{9}
+\bibitem{clrs} T. H. Cormen, C. E. Leiserson, R. L. Rivest, C. Stein. \emph{Introduction to Algorithms}, chapter 
+    ``Binary Search Trees''. MIT Press.
+\bibitem{morris} J. M. Morris. Traversing binary trees simply and cheaply. \emph{Information Processing Letters}, 
+    9(5):197--200, 1979.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,140 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{nosep,leftmargin=2em}
+
+\newtheorem{lemma}{Lemma}
+
+\newcommand{\code}[1]{\texttt{#1}}
+
+\author{Michele Mattioli}
+
+\title{Handson 3}
+\date{December 2025}
+
+\begin{document}
+\maketitle
+
+\section{Problem 1: holiday planning}
+
+\paragraph{Statement.}
+There are $n$ cities and $d$ days. $A[i,t] \ge 0$ is the number of attractions that can be visited in city $i$ on the $t$-th 
+day spent there, for $1 \le i \le n$ and $1 \le t \le d$. The cities are visited in the order $1, \dots, n$, spending $k_i \ge 
+0$ consecutive days in city $i$, with $k_1 + \dots + k_n \le d$. Maximise the total number of attractions visited.
+
+\paragraph{Idea.}
+Spending $k$ days in city $i$ yields the prefix sum
+\[
+P[i,k] = \sum_{t=1}^{k} A[i,t], \qquad P[i,0] = 0.
+\]
+Once $k_i$ is fixed, the previous cities only matter through the number of days left for them. This gives a dynamic programming 
+solution.
+
+\paragraph{Algorithm.}
+Let $D_i[j]$ be the maximum number of attractions in the first $i$ cities using \emph{at most} $j$ days. Then $D_0[j] = 0$ for 
+every $j$, and
+\begin{equation}\label{eq:dp}
+D_i[j] = \max_{0 \le k \le j} \bigl( D_{i-1}[j-k] + P[i,k] \bigr).
+\end{equation}
+The answer is $D_n[d]$. The choice $k = 0$ corresponds to skipping city $i$.
+
+\begin{lemma}
+Recurrence (\ref{eq:dp}) computes $D_i[j]$ according to its definition.
+\end{lemma}
+\begin{proof}
+By induction on $i$; for $i = 0$ there is nothing to visit. For $i > 0$, take an optimal plan that uses at most $j$ days and let 
+    $k$ be the days spent in city $i$. The rest of the plan is for the first $i-1$ cities and uses at most $j-k$ days, so it 
+    yields at most $D_{i-1}[j-k]$; therefore $D_i[j]$ is not larger than the right-hand side. Conversely, for each $k$, an optimal 
+    plan for $D_{i-1}[j-k]$ followed by $k$ days in city $i$ uses at most $j$ days, so $D_i[j]$ is not smaller either.
+\end{proof}
+
+\paragraph{A single array.}
+$D_i[j]$ depends only on the entries $D_{i-1}[j']$ with $j' \le j$. If $j$ goes from $d$ down to $1$, those entries have not been 
+overwritten yet, so one array is enough.
+
+\paragraph{Complexity.}
+For each city, (\ref{eq:dp}) examines $\sum_{j=1}^{d}(j+1) = \Theta(d^2)$ candidates, for a total of $\Theta(nd^2)$ time. The 
+array and the prefix sums of the current city take $\Theta(d)$ extra space.
+
+\paragraph{Implementation notes.}
+The input is \code{u32} and the sums are \code{u64}, so they cannot overflow for any input that fits in memory.
+
+\section{Problem 2: designing a course}
+
+\paragraph{Statement.}
+There are $n$ topics, the $t$-th with beauty $b_t$ and difficulty $d_t$. A course is a sequence of topics in which both beauty 
+and difficulty strictly increase. The topics can be taken in any order. Compute the maximum length of a course.
+
+\subsection{Reduction to the longest increasing subsequence}
+Sort the topics by increasing beauty and, for equal beauty, by \emph{decreasing} difficulty. Let $D[0..n-1]$ be the resulting 
+sequence of difficulties.
+
+\begin{lemma}
+The courses correspond to the strictly increasing subsequences of $D$.
+\end{lemma}
+\begin{proof}
+In a course the beauty strictly increases, so its topics appear in the same order in the sorted sequence, and their difficulties 
+    form an increasing subsequence of $D$. Conversely, let $i < j$ with $D[i] < D[j]$. By the ordering, the beauty of the first 
+    topic is at most that of the second. They cannot be equal, or the tie-breaking rule would give $D[i] \ge D[j]$. So the beauty 
+    strictly increases too.
+\end{proof}
+
+\subsection{\texorpdfstring{Main solution: $O(n\log n)$}{Main solution: O(n log n)}}
+
+\paragraph{Idea.}
+Among the increasing subsequences of the same length, only the one with the smallest last element matters, because whatever 
+extends another one extends it as well.
+
+\paragraph{Algorithm.}
+Keep an array $\mathrm{tail}$, initially empty. For each $x$ in $D$, find with a binary search the smallest $p$ such that 
+$\mathrm{tail}[p] \ge x$. If it exists, set $\mathrm{tail}[p] \gets x$; otherwise append $x$. The answer is the final length 
+of $\mathrm{tail}$.
+
+\begin{lemma}
+After each step, (1) $\mathrm{tail}$ is strictly increasing, and (2) $\mathrm{tail}[l]$ is the smallest last element of an 
+    increasing subsequence of length $l+1$ of the elements read so far, its length being the maximum length of such a subsequence.
+\end{lemma}
+\begin{proof}
+By induction on the number of elements read. Let $x$ be the next one and $p$ the position found, or the length of $\mathrm{tail}$ 
+    if there is none. By (1) and the choice of $p$, $\mathrm{tail}[p-1] < x \le \mathrm{tail}[p]$, where they exist.
+
+(1) Writing $x$ in position $p$ keeps the array strictly increasing, since $x > \mathrm{tail}[p-1]$ and $x \le \mathrm{tail}[p] 
+    < \mathrm{tail}[p+1]$.
+
+(2) The new subsequences are those ending with $x$. One of length $l+1 \ge 2$ exists iff some increasing subsequence of length 
+    $l$ ends with a value $< x$, i.e.\ iff $\mathrm{tail}[l-1] < x$, i.e.\ iff $l \le p$; for $l = 0$ it always exists. For 
+    $l < p$ they do not improve $\mathrm{tail}[l]$, which is already $< x$. For $l = p$ the minimum becomes $x$. For $l > p$ 
+    nothing changes. In particular, the maximum length grows iff $p$ was the length of $\mathrm{tail}$.
+\end{proof}
+
+Note that $\mathrm{tail}$ is in general not itself a subsequence of $D$; only its length is the answer.
+
+\paragraph{Complexity.}
+Sorting takes $O(n\log n)$ time. Each binary search is on at most $L$ elements, where $L$ is the answer, so the second phase 
+takes $O(n\log L)$: this part is output-sensitive, while the total remains $O(n\log n)$. The extra space is $\Theta(n)$, for 
+the sorted copy of the input.
+
+\subsection{Alternative: quadratic dynamic programming}
+Let $\mathrm{len}[i]$ be the length of the longest increasing subsequence of $D$ that starts at position $i$. Its second 
+element, if any, is some $j > i$ with $D[j] > D[i]$, therefore
+\[
+\mathrm{len}[i] = 1 + \max\bigl(\{0\} \cup \{\mathrm{len}[j] : j > i,\ D[j] > D[i]\}\bigr),
+\]
+and the answer is $\max_i \mathrm{len}[i]$. Computing the values from right to left takes $\Theta(n^2)$ time, because all 
+the pairs $i < j$ are examined, and $\Theta(n)$ space.
+
+\begin{thebibliography}{9}
+\bibitem{clrs} T. H. Cormen, C. E. Leiserson, R. L. Rivest, C. Stein. \emph{Introduction to Algorithms}, chapter ``Dynamic 
+    Programming''. MIT Press.
+\bibitem{fredman} M. L. Fredman. On computing the length of longest increasing subsequences. \emph{Discrete Mathematics}, 
+    11(1):29--35, 1975.
+\end{thebibliography}
+
+\end{document}

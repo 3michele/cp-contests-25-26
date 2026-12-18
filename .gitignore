@@ -1,3 +1,17 @@
-homeworks/rust/target
-homeworks/rust/Cargo.lock
-handson/handson1/target
+# Rust
+target/
+
+# C / C++
+*.o
+*.out
+extra/bin/
+
+# LaTeX
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.synctex.gz
+*.toc

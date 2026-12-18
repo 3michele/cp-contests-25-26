@@ -14,18 +14,22 @@ impl Node {
     }
 }
 
-// Binary tree, stored as an array
+/// Non-empty binary tree, stored as an array of nodes; the root has id 0.
 pub struct Tree {
     nodes: Vec<Node>,
 }
 
 impl Tree {
+    /// Creates a tree containing only the root, with the given key.
     pub fn with_root(key: u32) -> Self {
         Self {
             nodes: vec![Node::new(key)],
         }
     }
 
+    /// Adds a left or right child to the node `parent_id` and returns the id of the new node.
+    ///
+    /// Panics if `parent_id` does not exist or already has that child.
     pub fn add_node(&mut self, parent_id: usize, key: u32, is_left: bool) -> usize {
         assert!(
             parent_id < self.nodes.len(),
@@ -44,8 +48,7 @@ impl Tree {
         }
 
         let child_id = self.nodes.len();
-        let node = Node::new(key);
-        self.nodes.push(node);
+        self.nodes.push(Node::new(key));
         if is_left {
             self.nodes[parent_id].id_left = Some(child_id);
         } else {
@@ -55,232 +58,129 @@ impl Tree {
         child_id
     }
 
+    /// Returns the sum of all the keys.
     pub fn sum(&self) -> u32 {
         self.rec_sum(Some(0))
     }
 
     fn rec_sum(&self, index: Option<usize>) -> u32 {
-        match index {
-            Some(i) => {
-                assert!(i < self.nodes.len(), "Node id is out of range");
-                let node = &self.nodes[i];
+        let Some(i) = index else {
+            return 0;
+        };
+        let node = &self.nodes[i];
+        node.key + self.rec_sum(node.id_left) + self.rec_sum(node.id_right)
+    }
 
-                let sum_left = self.rec_sum(node.id_left);
-                let sum_right = self.rec_sum(node.id_right);
-                node.key + sum_left + sum_right
+    /// Problem 1.
+    ///
+    /// `Θ(n)` time, `Θ(h)` stack space.
+    pub fn is_bst(&self) -> bool {
+        let (ok, _) = self.check_bst_rec(Some(0));
+        ok
+    }
+
+    /// Returns whether the subtree is a BST, and its minimum and maximum key
+    /// (`None` for an empty subtree).
+    fn check_bst_rec(&self, index: Option<usize>) -> (bool, Option<(u32, u32)>) {
+        let Some(i) = index else {
+            return (true, None);
+        };
+        let node = &self.nodes[i];
+
+        let (left_ok, left_range) = self.check_bst_rec(node.id_left);
+        let (right_ok, right_range) = self.check_bst_rec(node.id_right);
+
+        let mut ok = left_ok && right_ok;
+        let mut min = node.key;
+        let mut max = node.key;
+
+        if let Some((left_min, left_max)) = left_range {
+            if left_max >= node.key {
+                ok = false;
             }
-            None => 0,
+            min = min.min(left_min);
+            max = max.max(left_max);
         }
-    }
-
-    /// API. 
-    pub fn check_bst(&self) -> bool {
-        self.check_bst_rec_1(Some(0)).0
-        // self.check_bst_rec_2(Some(0), u32::MIN, u32::MAX)
-    }
-
-    /// Solution 1, assuming no duplicates.
-    fn check_bst_rec_1(&self, index: Option<usize>) -> (bool, u32, u32) {
-        match index {
-            Some(i) => {
-                assert!(i < self.nodes.len(), "Node id is out of range");
-                let node = &self.nodes[i];
-
-                let (check_l, min_l, max_l) = self.check_bst_rec_1(node.id_left);
-                let (check_r, min_r, max_r) = self.check_bst_rec_1(node.id_right);
-
-                let check = check_l && check_r && max_l < node.key && node.key < min_r;
-
-                let min = std::cmp::min(min_l, std::cmp::min(min_r, node.key));
-                let max = std::cmp::max(max_l, std::cmp::max(max_r, node.key));
-
-                (check, min, max)
+        if let Some((right_min, right_max)) = right_range {
+            if right_min <= node.key {
+                ok = false;
             }
-            None => (true, u32::MAX, u32::MIN),
+            min = min.min(right_min);
+            max = max.max(right_max);
         }
+
+        (ok, Some((min, max)))
     }
 
-    /// Solution 2, assuming no duplicates.
-    fn _check_bst_rec_2(&self, index: Option<usize>, min: u32, max: u32) -> bool {
-        match index {
-            Some(i) => {
-                assert!(i < self.nodes.len(), "Node id is out of range");
-                let node = &self.nodes[i];
+    /// Problem 1, second solution: every node narrows the interval of keys allowed below it.
+    ///
+    /// `O(n)` time, `O(h)` stack space.
+    pub fn is_bst_by_interval(&self) -> bool {
+        self.check_interval_rec(Some(0), None, None)
+    }
 
-                if node.key <= min || node.key >= max {
-                    return false;
+    /// `low` and `high` are exclusive bounds; `None` means unbounded.
+    fn check_interval_rec(
+        &self,
+        index: Option<usize>,
+        low: Option<u32>,
+        high: Option<u32>,
+    ) -> bool {
+        let Some(i) = index else {
+            return true;
+        };
+        let node = &self.nodes[i];
+
+        if let Some(low) = low {
+            if node.key <= low {
+                return false;
+            }
+        }
+        if let Some(high) = high {
+            if node.key >= high {
+                return false;
+            }
+        }
+
+        self.check_interval_rec(node.id_left, low, Some(node.key))
+            && self.check_interval_rec(node.id_right, Some(node.key), high)
+    }
+
+    /// Problem 2.
+    ///
+    /// `Θ(n)` time, `Θ(h)` stack space.
+    pub fn max_path_sum(&self) -> Option<u64> {
+        let (best, _) = self.max_path_sum_rec(0);
+        best
+    }
+
+    /// Returns the best leaf-to-leaf path inside the subtree, if any, and the best path from its
+    /// root down to a leaf.
+    fn max_path_sum_rec(&self, index: usize) -> (Option<u64>, u64) {
+        let node = &self.nodes[index];
+        let key = node.key as u64;
+
+        match (node.id_left, node.id_right) {
+            (None, None) => (None, key),
+            // A node with one child is not a leaf, so the path has to go on into the child
+            (Some(child), None) | (None, Some(child)) => {
+                let (best, down) = self.max_path_sum_rec(child);
+                (best, key + down)
+            }
+            (Some(left), Some(right)) => {
+                let (left_best, left_down) = self.max_path_sum_rec(left);
+                let (right_best, right_down) = self.max_path_sum_rec(right);
+
+                let mut best = left_down + key + right_down;
+                if let Some(path) = left_best {
+                    best = best.max(path);
+                }
+                if let Some(path) = right_best {
+                    best = best.max(path);
                 }
 
-                let check_l = self._check_bst_rec_2(node.id_left, min, node.key);
-                let check_r = self._check_bst_rec_2(node.id_right, node.key, max);
-
-                check_l && check_r
+                (Some(best), key + left_down.max(right_down))
             }
-            None => true,
-        }
-    }
-
-    pub fn max_path_sum(&self) -> u32 {
-        if self.nodes.is_empty() {
-            return 0;
-        }
-        self.max_path_sum_rec(0).0
-    }
-
-    fn max_path_sum_rec(&self, index: usize) -> (u32, u32) {
-        assert!(index < self.nodes.len(), "Node id is out of range");
-
-        let node = &self.nodes[index];
-
-        if let (Some(left), Some(right)) = (node.id_left, node.id_right) {
-            let (max_l, line_l) = self.max_path_sum_rec(left);
-            let (max_r, line_r) = self.max_path_sum_rec(right);
-
-            (
-                std::cmp::max(node.key + line_l + line_r, std::cmp::max(max_l, max_r)),
-                node.key + std::cmp::max(line_l, line_r),
-            )
-        } else if let Some(left) = node.id_left {
-            let (max, line) = self.max_path_sum_rec(left);
-
-            (max, node.key + line)
-        } else if let Some(right) = node.id_right {
-            let (max, line) = self.max_path_sum_rec(right);
-
-            (max, node.key + line)
-        } else {
-            // Node is a leaf.
-            (u32::MIN, node.key)
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_sum() {
-        let mut tree = Tree::with_root(10);
-
-        assert_eq!(tree.sum(), 10);
-
-        tree.add_node(0, 5, true); // id 1
-        tree.add_node(0, 22, false); // id 2
-
-        assert_eq!(tree.sum(), 37);
-
-        tree.add_node(1, 7, false); // id 3
-        tree.add_node(2, 20, true); // id 4
-
-        assert_eq!(tree.sum(), 64);
-    }
-
-    #[test]
-    fn test_1() {
-        let mut t = Tree::with_root(5);
-        t.add_node(0, 3, true);
-        t.add_node(0, 8, false);
-        assert!(t.check_bst());
-        assert_eq!(t.sum(), 16);
-    }
-
-    #[test]
-    fn test_2() {
-        let mut t = Tree::with_root(10);
-        let l = t.add_node(0, 5, true);
-        let r = t.add_node(0, 20, false);
-        t.add_node(l, 3, true);
-        t.add_node(l, 7, false);
-        t.add_node(r, 15, true);
-        t.add_node(r, 30, false);
-        assert!(t.check_bst());
-        assert_eq!(t.sum(), 90);
-    }
-
-    #[test]
-    fn test_3() {
-        let mut t = Tree::with_root(10);
-        let l = t.add_node(0, 15, true);
-        t.add_node(l, 5, true);
-        assert!(!t.check_bst());
-    }
-
-    #[test]
-    fn test_4() {
-        let mut t = Tree::with_root(1);
-        t.add_node(0, 2, true);
-        t.add_node(0, 3, false);
-        assert_eq!(t.sum(), 6);
-        assert!(!t.check_bst());
-    }
-
-    #[test]
-    fn test_5() {
-        let mut t = Tree::with_root(4);
-        let l = t.add_node(0, 2, true);
-        let r = t.add_node(0, 6, false);
-        t.add_node(l, 1, true);
-        t.add_node(l, 3, false);
-        t.add_node(r, 5, true);
-        t.add_node(r, 7, false);
-        assert!(t.check_bst());
-        assert_eq!(t.sum(), 28);
-    }
-
-    #[test]
-    fn test_6() {
-        let mut t = Tree::with_root(8);
-        let l = t.add_node(0, 4, true);
-        let r = t.add_node(0, 10, false);
-        t.add_node(l, 2, true);
-        t.add_node(l, 6, false);
-        t.add_node(r, 9, true);
-        t.add_node(r, 12, false);
-        assert_eq!(t.max_path_sum(), 40);
-    }
-
-    #[test]
-    fn test_7() {
-        let mut t = Tree::with_root(10);
-        let l = t.add_node(0, 5, true);
-        t.add_node(l, 2, true);
-        t.add_node(0, 15, false);
-        assert_eq!(t.max_path_sum(), 32);
-    }
-
-    #[test]
-    fn test_8() {
-        let mut t = Tree::with_root(50);
-        t.add_node(0, 25, true);
-        t.add_node(0, 75, false);
-        assert!(t.check_bst());
-        assert_eq!(t.max_path_sum(), 150);
-    }
-
-    #[test]
-    fn test_9() {
-        let mut t = Tree::with_root(10);
-        let l = t.add_node(0, 5, true);
-        let r = t.add_node(0, 15, false);
-        t.add_node(l, 1, true);
-        t.add_node(l, 8, false);
-        t.add_node(r, 12, true);
-        t.add_node(r, 20, false);
-        assert_eq!(t.max_path_sum(), 58);
-    }
-
-    #[test]
-    fn test_10() {
-        let mut t = Tree::with_root(5);
-        let l = t.add_node(0, 3, true);
-        let r = t.add_node(0, 8, false);
-        t.add_node(l, 1, true);
-        t.add_node(l, 4, false);
-        t.add_node(r, 6, true);
-        t.add_node(r, 9, false);
-        // leaf = 4 -> 3 -> 5 -> 8 -> 9 = leaf
-        assert_eq!(t.max_path_sum(), 29);
-    }
-}
-

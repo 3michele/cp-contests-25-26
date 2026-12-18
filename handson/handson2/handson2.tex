@@ -1,0 +1,134 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{nosep,leftmargin=2em}
+
+\newtheorem{lemma}{Lemma}
+
+\newcommand{\Update}{\textsc{Update}}
+\newcommand{\Max}{\textsc{Max}}
+\newcommand{\IsThere}{\textsc{IsThere}}
+\newcommand{\code}[1]{\texttt{#1}}
+
+\author{Michele Mattioli}
+
+\title{Handson 2}
+\date{November 2025}
+
+\begin{document}
+\maketitle
+
+\section{Problem 1: range chmin and range maximum}
+
+\paragraph{Statement.}
+Given an array $A[1..n]$ of positive integers with $A[k] \le n$, support $m$ operations of two kinds in $O((n+m)\log n)$ 
+total time:
+\begin{itemize}
+  \item $\Update(i,j,t)$: set $A[k] \gets \min(A[k], t)$ for all $i \le k \le j$;
+  \item $\Max(i,j)$: return $\max\{A[k] : i \le k \le j\}$.
+\end{itemize}
+
+\subsection{Solution: the maximum as a lazy cap}
+
+\paragraph{Idea.}
+To update a covered node it is not necessary to know which of its elements change, because
+\begin{equation}\label{eq:cap}
+\max_{k} \min(A[k], t) = \min\bigl(\max_{k} A[k],\ t\bigr).
+\end{equation}
+The new maximum depends only on the old one. Moreover, the stored maximum can itself act as the pending update for the nodes 
+below, so no separate lazy field is needed.
+
+\paragraph{Algorithm.}
+Each node $v$ stores a value $M[v]$, initially the maximum of its segment.
+\begin{itemize}
+  \item \Update: stop if $v$ is disjoint from the range or $M[v] \le t$. If $v$ is covered, set $M[v] \gets t$. If it is 
+      partial, recurse on the children $\ell, r$ and then set $M[v] \gets \min(M[v], \max(M[\ell], M[r]))$.
+  \item \Max: return $-\infty$ if $v$ is disjoint from the range and $M[v]$ if it is covered. If it is partial, return 
+      $\min(M[v], \max(q_\ell, q_r))$, where $q_\ell, q_r$ are the answers of the children.
+\end{itemize}
+
+\begin{lemma}\label{lem:cap}
+For a node $v$ and a position $k$ below it, let $A_v[k]$ be the minimum of $M$ over the path from $v$ to the leaf $k$. 
+    After every operation
+\begin{enumerate}
+  \item $A_{\mathrm{root}}[k] = A[k]$ for every $k$;
+  \item $M[v] = \max_k A_v[k]$ for every $v$.
+\end{enumerate}
+\end{lemma}
+\begin{proof}
+Both hold after the construction, since $M$ does not decrease from a leaf to the root. Consider an update.
+
+(1) If $M[v] \le t$, every element below $v$ is already at most $t$ and nothing has to change. On a covered node, $M[v] \gets t$ 
+    caps exactly the elements below it. Every position of $[i,j]$ is below a node of one of these two kinds. The recomputation 
+    of a partial node $v$ changes no element: the new $M[v]$ is either the old one or $\max(M[\ell], M[r])$, which by (2) is not 
+    smaller than any $A_\ell[k]$ or $A_r[k]$.
+
+(2) For a covered node it follows from (\ref{eq:cap}). For a partial node, by (2) on the children, $\max_k A_v[k] = \max_k 
+    \min(M[v], A_c[k]) = \min(M[v], \max(M[\ell], M[r]))$, where $c$ is the child above $k$. This is the assigned value. If the 
+    update stops at $v$, nothing changes below it.
+\end{proof}
+
+The same identity shows that \Max\ is correct: its value at $v$ is the maximum of $A_v[k]$ over the positions $k$ in the range, 
+and at the root $A_v = A$.
+
+\paragraph{Complexity.}
+The construction takes $\Theta(n)$ time and space. Each operation visits $O(\log n)$ nodes with $O(1)$ work, so it takes 
+$O(\log n)$ time \emph{in the worst case}. The total is $O(n + m\log n)$, within the required bound. The recursion depth is 
+$O(\log n)$.
+
+\paragraph{Implementation notes.}
+Values are \code{i32}, with \code{i32::MIN} as $-\infty$; the input values are positive, so they cannot be confused with it. 
+If $n$ is not a power of two, the missing leaves hold $-\infty$.
+
+\section{Problem 2: positions covered by exactly \texorpdfstring{$k$}{k} segments}
+
+\paragraph{Statement.}
+Given $n$ segments $\langle \ell_t, r_t\rangle$ with $0 \le \ell_t \le r_t \le n-1$, answer $m$ queries $\IsThere(i,j,k)$ in 
+$O((n+m)\log n)$ total time: return $1$ if there is a position $p$ with $i \le p \le j$ contained in exactly $k$ segments, and 
+$0$ otherwise.
+
+\subsection{Coverage of each position}
+Let $\mathrm{freq}[p]$ be the number of segments containing $p$. A segment contains $p$ iff it starts at or before $p$ and does 
+not end before $p$. So, if $s[p]$ and $e[p]$ are the numbers of segments that start and end at $p$,
+\[
+\mathrm{freq}[p] = \sum_{q \le p} s[q] - \sum_{q < p} e[q].
+\]
+A single scan computes all the values in $\Theta(n)$ time. Sorting the endpoints is not necessary, because they are integers in 
+$[0, n-1]$.
+
+The query becomes: does the value $k$ occur in $\mathrm{freq}[i..j]$?
+
+\subsection{Main solution: lists of positions}
+
+\paragraph{Algorithm.}
+For each value $k$ keep the increasing list $P_k = \{p : \mathrm{freq}[p] = k\}$, filled by scanning $\mathrm{freq}$ from left 
+to right. To answer $\IsThere(i,j,k)$, find with a binary search the smallest $p \in P_k$ with $p \ge i$, and return $1$ iff it 
+exists and $p \le j$.
+
+\paragraph{Correctness.}
+If the smallest element of $P_k$ not before $i$ is greater than $j$, or does not exist, no element of $P_k$ is in $[i,j]$. 
+Otherwise, that element is the required position.
+
+\paragraph{Complexity.}
+There are $n+1$ possible values of $k$, and the lists contain $n$ positions in total, so the construction takes $\Theta(n)$ 
+time and space. A query takes $O(\log n)$ time, and the total is $O(n + m\log n)$. If $k$ is larger than every value of 
+$\mathrm{freq}$ the answer is immediately $0$.
+
+\subsection{Alternative: segment tree of sets}
+Build a segment tree over $\mathrm{freq}$ in which each node stores the set of the distinct values of its segment, as the 
+union of the sets of its children. A query visits the range $[i,j]$ as usual and returns the OR of the tests $k \in S(v)$ 
+over the covered nodes, whose segments are a partition of $[i,j]$.
+
+With hash sets, a membership test takes $O(1)$ expected time, so a query takes $O(\log n)$ expected time. Each position 
+inserts its value in $O(\log n)$ sets, so the construction takes $O(n\log n)$ expected time and the sets contain $O(n\log n)$ 
+elements in total. In addition, a hash table keeps some slots empty to limit collisions, which increases the space by a 
+constant factor. The lists of positions are better on every count: linear space, no hashing, and worst-case bounds.
+
+\end{document}
