@@ -3,7 +3,7 @@
 This repository contains solutions for the course [Competitive Programming and Contests](https://pages.di.unipi.it/rossano/competitive/), 
 held by Prof. Rossano Venturini in the Master's degree in Computer Science at the University of Pisa (AY 2025/26).
 
-Everything is in Rust. I implemented some algorithms and data structures in C and C++ for practice (`extra/`).
+Everything is in Rust. I implemented some algorithms and data structures in C and C++ for practice (`extra`).
 
 | Folder | Contents |
 | --- | --- |
